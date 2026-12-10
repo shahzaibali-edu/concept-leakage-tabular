@@ -259,3 +259,11 @@ temperatures.
   MLP / random-forest judges; Figure 2 (the CBM experiment) with the
   `paper_cbm` preset.
 
+---
+
+## 2026-12-10 (Thu, evening): calibration replica checked against PyTorch
+
+Installed PyTorch 2.15.0 (CPU). `tests/test_synthetic.py::test_lbfgs_replica_matches_pytorch_if_available`
+now runs and passes: our NumPy replica of the authors' temperature fitting gives
+the same temperature as `torch.optim.LBFGS(lr=0.01, max_iter=50)` to a relative
+tolerance of 1e-6. This resolves caveat 2 of today's Figure 1 entry.

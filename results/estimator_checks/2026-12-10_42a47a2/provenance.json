@@ -1,0 +1,28 @@
+{
+  "timestamp_utc": "2026-12-10T05:59:16+00:00",
+  "git_commit": "42a47a2761a076d97e979671995411544ed8ad9b",
+  "git_dirty": false,
+  "python": "3.13.13",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "concept-leakage": "0.1.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "xgboost": "3.4.1",
+    "pandas": null,
+    "scikit-learn": null,
+    "torch": null
+  },
+  "command": "check_estimator.py --seeds 50",
+  "args": {
+    "seeds": 50,
+    "n": 6000,
+    "presets": [
+      "default",
+      "paper_validation",
+      "paper_cbm"
+    ],
+    "threads": null,
+    "out_dir": "results/estimator_checks"
+  }
+}

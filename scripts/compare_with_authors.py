@@ -81,13 +81,14 @@ def main() -> None:
         table.append(row)
 
     write_csv(run_dir / "comparison.csv", table)
-    report(table, presets)
+    report(table, presets, ours)
     plot(table, presets, config["name"], run_dir / "comparison.png")
-    shown = run_dir.relative_to(repo_root) if run_dir.resolve().is_relative_to(repo_root) else run_dir
+    resolved = run_dir.resolve()
+    shown = resolved.relative_to(repo_root) if resolved.is_relative_to(repo_root) else resolved
     print(f"\nSaved comparison.csv and comparison.png to {shown}")
 
 
-def report(table: list[dict], presets: list[str]) -> None:
+def report(table: list[dict], presets: list[str], ours: list[dict]) -> None:
     b = np.array([r["b"] for r in table])
     a = np.array([r["authors_leakage"] for r in table])
     print(f"{len(table)} values of b compared.\n")
@@ -102,6 +103,19 @@ def report(table: list[dict], presets: list[str]) -> None:
         print(f"{p:20s} {np.abs(diff).mean():11.4f} {np.abs(diff).max():10.4f} {diff.mean():+10.4f} {r_val:12.3f} {rho:10.3f}")
     print("\nmean diff < 0 means our estimate is lower than the authors'. "
           "trend rho < 0 means leakage falls as b rises (expected).")
+
+    lo, hi = int(b.min()), int(b.max())
+    print(f"\n{'':20s} {'rel. diff':>9s} {f'leak b={lo}':>11s} {f'leak b={hi}':>11s} {'T_B range':>12s} {'T_A range':>12s}")
+    print(f"{'authors':20s} {'':>9s} {a[0]:11.4f} {a[-1]:11.4f}")
+    for p in presets:
+        o = np.array([r[f"{p}_leakage"] for r in table])
+        rel = 100 * (o - a).mean() / a.mean()
+        t_b = [float(r["temperature_b_mean"]) for r in ours if r["preset"] == p]
+        t_a = [float(r["temperature_a_mean"]) for r in ours if r["preset"] == p]
+        print(f"{p:20s} {rel:+8.1f}% {o[0]:11.4f} {o[-1]:11.4f} "
+              f"{min(t_b):5.2f}-{max(t_b):<5.2f}  {min(t_a):5.2f}-{max(t_a):<5.2f}")
+    print("rel. diff = mean difference as a percentage of the authors' mean leakage. "
+          "T = fitted temperature (1 = no calibration).")
 
 
 def plot(table: list[dict], presets: list[str], title: str, path: Path) -> None:

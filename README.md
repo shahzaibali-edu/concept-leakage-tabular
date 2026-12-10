@@ -48,6 +48,7 @@ src/concept_leakage/     the Python package
     calibration.py       temperature scaling and NLL
     toy.py               toy problems with known leakage (for testing)
     provenance.py        records code/package versions with every result
+    parallel.py          runs independent experiments side by side
 tests/                   unit tests (run with pytest)
 scripts/                 experiment scripts that write to results/
 configs/                 experiment configurations
@@ -72,8 +73,13 @@ pytest
 Check the estimator on toy problems (a few minutes):
 
 ```bash
-python scripts/check_estimator.py --seeds 20
+python scripts/check_estimator.py --seeds 20 --jobs 8
 ```
+
+`--jobs` runs several experiments at once, each on one thread. On small
+datasets this is much faster than one experiment using many threads (see
+`notes/research_log.md`, 2026-12-10). `python scripts/diagnose_speed.py`
+shows where time goes on a given machine.
 
 ## Relation to other work
 

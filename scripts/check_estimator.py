@@ -10,8 +10,12 @@ Expected behaviour of a good estimator:
     leak, alpha = 0.3/1/1.5 -> clearly positive, increasing with alpha
 
 Usage (from the repository root, with the virtual environment active):
-    python scripts/check_estimator.py                 # 20 seeds, ~2-4 minutes
-    python scripts/check_estimator.py --seeds 50      # what the log reports
+    python scripts/check_estimator.py                       # 20 seeds, one process
+    python scripts/check_estimator.py --seeds 50 --jobs 8   # 8 runs at a time
+
+With --jobs > 1, each run uses 1 thread unless --threads is given. Results
+depend very slightly on the thread count (floating-point summation order),
+so compare runs made with the same --threads setting.
 
 Outputs, in results/estimator_checks/<date>_<commit>/:
     runs.csv         one row per (preset, scenario, seed)
@@ -32,6 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from concept_leakage import PRESETS, estimate_leakage
+from concept_leakage.parallel import resolve_threads, run_parallel
 from concept_leakage.provenance import get_provenance
 from concept_leakage.toy import make_toy_problem
 
@@ -48,27 +53,43 @@ SCENARIOS = [
 ]
 
 
+def run_one(task: dict) -> dict:
+    """One estimator run. Top-level so worker processes can import it."""
+    p = make_toy_problem(n=task["n"], seed=task["seed"], **task["toy_kwargs"])
+    cfg = replace(PRESETS[task["preset"]], seed=task["seed"], n_threads=task["threads"])
+    r = estimate_leakage(p["c"], p["c_hat"], p["y"], p["train_idx"], p["val_idx"], p["test_idx"], cfg)
+    return {"preset": task["preset"], "scenario": task["scenario"],
+            "true_leakage_is_zero": task["true_zero"], "data_seed": task["seed"], **r.to_dict()}
+
+
 def main() -> None:
     args = parse_args()
     repo_root = Path(__file__).resolve().parents[1]
-    prov = get_provenance(extra={"args": vars(args)})
+    threads = resolve_threads(args.jobs, args.threads)
+    prov = get_provenance(extra={"args": vars(args), "threads_per_run": threads})
     commit = (prov["git_commit"] or "nogit")[:7]
     out_dir = repo_root / args.out_dir / f"{date.today().isoformat()}_{commit}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    rows = []
+    tasks = [
+        {"preset": preset, "scenario": name, "true_zero": true_zero, "toy_kwargs": kwargs,
+         "seed": seed, "n": args.n, "threads": threads}
+        for preset in args.presets
+        for name, true_zero, kwargs in SCENARIOS
+        for seed in range(args.seeds)
+    ]
+    print(f"{len(tasks)} runs, {args.jobs} at a time, {threads or 'all'} thread(s) each", flush=True)
+
     t_start = time.time()
-    for preset in args.presets:
-        for name, true_zero, kwargs in SCENARIOS:
-            for seed in range(args.seeds):
-                p = make_toy_problem(n=args.n, seed=seed, **kwargs)
-                cfg = replace(PRESETS[preset], seed=seed, n_threads=args.threads)
-                r = estimate_leakage(
-                    p["c"], p["c_hat"], p["y"], p["train_idx"], p["val_idx"], p["test_idx"], cfg
-                )
-                rows.append({"preset": preset, "scenario": name, "true_leakage_is_zero": true_zero,
-                             "data_seed": seed, **r.to_dict()})
-        print(f"finished preset {preset!r} ({time.time() - t_start:.0f}s elapsed)", flush=True)
+    step = max(1, len(tasks) // 10)
+
+    def progress(done: int, total: int) -> None:
+        if done % step == 0 or done == total:
+            print(f"  {done}/{total} runs done ({time.time() - t_start:.0f}s elapsed)", flush=True)
+
+    rows = run_parallel(run_one, tasks, jobs=args.jobs, progress=progress)
+    elapsed = time.time() - t_start
+    prov["elapsed_seconds"] = round(elapsed, 1)
 
     summary = summarise(rows)
     write_csv(out_dir / "runs.csv", rows)
@@ -77,7 +98,7 @@ def main() -> None:
 
     print_summary(summary)
     shown = out_dir.relative_to(repo_root) if out_dir.is_relative_to(repo_root) else out_dir
-    print(f"\nSaved to {shown}")
+    print(f"\nFinished in {elapsed:.0f}s. Saved to {shown}")
     if prov["git_dirty"]:
         print("WARNING: uncommitted changes were present; commit before keeping these results.")
 
@@ -87,7 +108,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seeds", type=int, default=20, help="random seeds per scenario")
     parser.add_argument("--n", type=int, default=6000, help="rows per toy dataset")
     parser.add_argument("--presets", nargs="+", default=list(PRESETS), choices=list(PRESETS))
-    parser.add_argument("--threads", type=int, default=None, help="XGBoost threads (default: all)")
+    parser.add_argument("--jobs", type=int, default=1, help="runs executed at the same time (processes)")
+    parser.add_argument("--threads", type=int, default=None,
+                        help="XGBoost threads per run (default: 1 if --jobs > 1, else all)")
     parser.add_argument("--out-dir", default="results/estimator_checks")
     return parser.parse_args()
 

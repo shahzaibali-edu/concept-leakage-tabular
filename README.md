@@ -32,7 +32,7 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 
 - [x] Leakage estimator with tests on problems with known answers
 - [x] Paper's synthetic generator, reproducing the authors' datasets exactly (same seeds, same data)
-- [ ] One regime of Figure 1 compared with the authors' published results
+- [x] One regime of Figure 1 compared with the authors' published results (see below)
 - [ ] CBM on US Accidents; leakage across concept-loss weights (λ)
 - [ ] Positive control: post-crash `Distance(mi)` as a known leak
 - [ ] What leaks? Conditioning on reporting source and year
@@ -40,6 +40,27 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 
 Decisions, findings and open questions are recorded in
 [`notes/research_log.md`](notes/research_log.md).
+
+## Results so far
+
+**Estimator checks (toy problems with known answers).** Leakage is detected in
+every run when it exists. With zero true leakage the estimate is slightly
+negative (a small finite-sample bias), and our regularised judges have about a
+third of the bias of XGBoost's default settings.
+
+**One regime of the paper's Figure 1, on the authors' exact datasets**
+(XGBoost, n = 10,000, d = 500, k = 50, noise 0.5; 30 values of b × 5 seeds):
+
+- A replica of the authors' pipeline reproduces their published leakage
+  values within 0.006 nats on average (r = 0.998).
+- Their temperature-scaling step stops far from its optimum (T ≈ 1.15 where
+  the optimum is about 1.5–6). With it converged, leakage estimates are about
+  18% lower in this regime.
+- In every version, leakage falls as b rises, as the paper claims.
+
+![Leakage vs b: authors vs our replica and calibrated estimates](results/synthetic_validation/fig1_xgb_n10000_d500_k50_noise0.5/2026-12-10_2337333/comparison.png)
+
+Details, caveats and open questions: [`notes/research_log.md`](notes/research_log.md).
 
 ## Repository layout
 

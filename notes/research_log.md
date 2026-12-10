@@ -169,3 +169,93 @@ Short runs like these include a few seconds of start-up while the workers load
 their libraries, so long experiments gain more than this table shows.
 
 Default for small runs on this laptop: `--jobs 8`.
+
+---
+
+## 2026-12-10 (Thu, continued): one regime of Figure 1 on the authors' exact data
+
+**Goal.** Reproduce one regime of the paper's synthetic validation (Figure 1)
+and compare it with the authors' published numbers.
+
+**Setup.**
+- Regime: XGBoost judges, n = 10,000, d = 500, k = 50, noise 0.5, J = 5,
+  l = 0. All 30 b values of the authors' grid × 5 simulations = 150 datasets.
+  Config: `configs/synthetic/fig1_xgb_n10000_d500_k50_noise0.5.toml`.
+- Data: identical to the authors' datasets.
+  - `src/concept_leakage/synthetic.py` makes the same legacy-RandomState draws
+    in the same order, with the same splits and the same retry rule.
+  - `authors_validation_grid()` rebuilds their seeds. All 2,160
+    configurations match the mean-seed column of their results CSV.
+  - `scripts/check_generator_matches_authors.py` printed ALL MATCH on my laptop
+    (element-by-element comparison with their generator on 3 configurations).
+- Three judge presets, run on the same datasets:
+  - `paper_replica`: the authors' XGBoost settings (library defaults: eta
+    0.3, 100 rounds, depth 6) plus a NumPy replica of their temperature
+    fitting (PyTorch L-BFGS, lr 0.01, 50 iterations).
+  - `paper_validation`: the same XGBoost settings, with the temperature
+    fitted to its optimum.
+  - `default`: our regularised judges.
+- Run: `python scripts/run_synthetic_validation.py --config <config> --jobs 8`,
+  790 s on the laptop.
+- Results: `results/synthetic_validation/fig1_xgb_n10000_d500_k50_noise0.5/2026-12-10_2337333/`
+  (with `comparison.csv` and `comparison.png` from `scripts/compare_with_authors.py`).
+
+**Results** (30 b values; differences = ours − authors, in nats).
+
+| Preset | Mean abs. diff | Max abs. diff | Mean diff | Rel. diff | r vs authors | Trend ρ (leakage vs b) | Leakage at b=51 / b=449 | Fitted T, judge B | Fitted T, judge A |
+|---|---|---|---|---|---|---|---|---|---|
+| Authors (published) | – | – | – | – | – | −0.950 | 0.562 / 0.178 | – | – |
+| `paper_replica` | 0.006 | 0.017 | −0.001 | −0.2% | 0.998 | −0.958 | 0.572 / 0.187 | 1.17–1.19 | 1.12–1.16 |
+| `paper_validation` | 0.075 | 0.104 | −0.075 | −18.1% | 0.997 | −0.969 | 0.484 / 0.146 | 2.09–6.11 | 1.51–1.92 |
+| `default` | 0.067 | 0.085 | −0.067 | −16.1% | 0.998 | −0.948 | 0.478 / 0.123 | 0.97–1.08 | 1.02–1.10 |
+
+**Findings (this regime only).**
+1. *The replication succeeds.* With the authors' data and a replica of their
+   pipeline, we reproduce their published leakage curve within 0.006 nats on
+   average (max 0.017; r = 0.998). Both judges' test NLLs also match theirs
+   closely at every b (`comparison.png`, right panel). Possible sources of the
+   small remaining differences: XGBoost version (theirs is unrecorded, ours is
+   3.4.1), and float32 (PyTorch) vs. float64 (our replica) in calibration.
+2. *Their temperature fitting stops far from its optimum, and this inflates
+   the published leakage values.*
+   - Their routine leaves T at about 1.12–1.19 for both judges.
+   - The optimum is 2.09–6.11 for judge B (which sees only the 50 binary
+     concepts and is very overconfident) and 1.51–1.92 for judge A.
+   - So judge B's NLL stays inflated much more than judge A's, and their
+     difference (the leakage estimate) is too large.
+   - With the same XGBoost settings and the temperature fitted to its optimum,
+     estimates are 0.075 nats lower on average (18% of the authors' mean
+     leakage), up to 0.104. The gap is largest at small b.
+3. *Our regularised judges give nearly the same lower values* (−16%), and
+   need almost no temperature correction (T ≈ 1.0–1.1). So the size of the
+   correction is a property of the calibration step, not of a particular judge.
+4. *The paper's qualitative claim holds in every version*: leakage falls as b
+   rises (Spearman ρ between −0.95 and −0.97).
+
+**Caveats.**
+- One regime out of 24 (low noise, d = 500, k = 50, XGBoost). Whether the
+  inflation holds in other regimes, and for MLP and random-forest judges, is
+  untested.
+- The replica of the authors' L-BFGS is NumPy code, checked against the
+  algorithm but not yet against PyTorch itself. A direct test exists and is
+  skipped until PyTorch is installed. The near-exact match to the authors'
+  NLLs is already strong indirect evidence.
+- The true leakage of these datasets is not known. Calibrated NLLs are
+  tighter upper bounds on each conditional entropy, but that does not prove
+  their difference is closer to the truth. The defensible statement: the
+  published magnitudes depend on a calibration step that, as implemented,
+  does not reach its own objective. With it converged, the estimates are
+  about 18% lower in this regime, and the trend is unchanged.
+
+**Also today.** Fixed a crash in `scripts/compare_with_authors.py` when the run
+folder is given as a relative path; it happened only after both output files
+were saved. The script now also reports relative differences and fitted
+temperatures.
+
+**Next.**
+- Install PyTorch and confirm the L-BFGS replica against `torch.optim.LBFGS`.
+- US Accidents: load the data, concept checks (E0), and the CBM.
+- Later: the other Figure 1 regimes (noise 2, d = 2500, k = 200) and the
+  MLP / random-forest judges; Figure 2 (the CBM experiment) with the
+  `paper_cbm` preset.
+

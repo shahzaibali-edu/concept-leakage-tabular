@@ -1,0 +1,55 @@
+{
+  "timestamp_utc": "2026-12-10T09:35:23+00:00",
+  "git_commit": "2337333dc6238d4deceedfc965a42bbc711fc650",
+  "git_dirty": false,
+  "python": "3.13.13",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "concept-leakage": "0.1.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "xgboost": "3.4.1",
+    "pandas": null,
+    "scikit-learn": "1.10.0",
+    "torch": null
+  },
+  "command": "run_synthetic_validation.py --config configs/synthetic/fig1_xgb_n10000_d500_k50_noise0.5.toml --jobs 8",
+  "args": {
+    "config": "configs/synthetic/fig1_xgb_n10000_d500_k50_noise0.5.toml",
+    "jobs": 8,
+    "threads": null,
+    "b_values": null,
+    "sims": null,
+    "out_dir": "results/synthetic_validation"
+  },
+  "config": {
+    "name": "fig1_xgb_n10000_d500_k50_noise0.5",
+    "data": {
+      "n": 10000,
+      "d": 500,
+      "k": 50,
+      "J": 5,
+      "l": 0,
+      "noise": 0.5,
+      "b_steps": 30,
+      "train": 0.7,
+      "val": 0.15,
+      "test": 0.15
+    },
+    "seeds": {
+      "source": "authors",
+      "authors_model_type": "xgboost",
+      "num_simulations": 5,
+      "first_seed": 0
+    },
+    "judges": {
+      "presets": [
+        "paper_replica",
+        "paper_validation",
+        "default"
+      ]
+    }
+  },
+  "threads_per_run": 1,
+  "elapsed_seconds": 790.4
+}

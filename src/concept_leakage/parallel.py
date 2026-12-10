@@ -9,20 +9,30 @@ Each task runs in its own process, so tasks must not depend on each other and
 the function must be importable (defined at the top level of a module).
 Results come back in the same order as the tasks, so output files are
 identical to a sequential run.
+
+Worker processes get a thread cap through the standard environment variables
+(OMP_NUM_THREADS etc.), so no library inside them quietly starts one thread
+per core. Without it, 16 workers on a 22-thread CPU can create hundreds of
+competing threads, and adding workers stops helping (research log, 2026-12-10).
 """
 
 from __future__ import annotations
 
 import multiprocessing
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from typing import Any, TypeVar
 
 T = TypeVar("T")
 R = TypeVar("R")
 
-__all__ = ["resolve_threads", "run_parallel"]
+__all__ = ["THREAD_ENV_VARS", "resolve_threads", "run_parallel"]
+
+# Environment variables that cap the threads of OpenMP (used by XGBoost) and of
+# the maths libraries behind NumPy/SciPy.
+THREAD_ENV_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
 
 def resolve_threads(jobs: int, threads: int | None) -> int | None:
@@ -43,6 +53,7 @@ def run_parallel(
     tasks: Iterable[T],
     jobs: int = 1,
     progress: Callable[[int, int], Any] | None = None,
+    threads_per_task: int = 1,
 ) -> list[R]:
     """Apply fn to every task, using `jobs` processes; return results in task order.
 
@@ -53,6 +64,8 @@ def run_parallel(
             is easiest for debugging.
         progress: optional callback progress(done, total), called as results
             arrive.
+        threads_per_task: thread cap set in each worker process's
+            environment (only used when jobs > 1).
     """
     task_list: Sequence[T] = list(tasks)
     total = len(task_list)
@@ -75,9 +88,30 @@ def run_parallel(
     # including XGBoost's running threads, which can deadlock. Using spawn
     # everywhere makes the laptop, GitHub Actions and Colab behave the same.
     context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
-        for i, result in enumerate(pool.map(fn, task_list, chunksize=chunksize), start=1):
-            results.append(result)
-            if progress:
-                progress(i, total)
+    # Workers copy the environment when they start, so the cap is set here,
+    # before the pool exists, and the original values are restored afterwards.
+    with _thread_cap(threads_per_task):
+        with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
+            for i, result in enumerate(pool.map(fn, task_list, chunksize=chunksize), start=1):
+                results.append(result)
+                if progress:
+                    progress(i, total)
     return results
+
+
+@contextmanager
+def _thread_cap(threads: int) -> Iterator[None]:
+    """Temporarily set THREAD_ENV_VARS to `threads` in this process's environment."""
+    if threads < 1:
+        raise ValueError("threads_per_task must be >= 1.")
+    saved = {name: os.environ.get(name) for name in THREAD_ENV_VARS}
+    try:
+        for name in THREAD_ENV_VARS:
+            os.environ[name] = str(threads)
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value

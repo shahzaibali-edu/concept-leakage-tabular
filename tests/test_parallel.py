@@ -31,3 +31,12 @@ def test_invalid_job_count_is_rejected():
         run_parallel(math.sqrt, [1.0], jobs=0)
     with pytest.raises(ValueError):
         resolve_threads(jobs=0, threads=None)
+
+
+def test_worker_processes_get_a_thread_cap_and_parent_is_restored():
+    import os
+    before = os.environ.get("OMP_NUM_THREADS")
+    # os.getenv runs inside each worker and reports what that worker sees.
+    seen = run_parallel(os.getenv, ["OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"], jobs=2)
+    assert seen == ["1", "1"]
+    assert os.environ.get("OMP_NUM_THREADS") == before

@@ -87,7 +87,8 @@ def main() -> None:
         if done % step == 0 or done == total:
             print(f"  {done}/{total} runs done ({time.time() - t_start:.0f}s elapsed)", flush=True)
 
-    rows = run_parallel(run_one, tasks, jobs=args.jobs, progress=progress)
+    rows = run_parallel(run_one, tasks, jobs=args.jobs, progress=progress,
+                        threads_per_task=threads or 1)
     elapsed = time.time() - t_start
     prov["elapsed_seconds"] = round(elapsed, 1)
 

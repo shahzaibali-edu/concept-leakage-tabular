@@ -253,8 +253,8 @@ def _fit_and_score(
 ) -> tuple[np.ndarray, float, int]:
     """Train one judge, calibrate it on validation, return per-sample test NLL."""
     booster, n_rounds = _fit_xgb(x[tr], y[tr], x[va], y[va], n_classes, cfg)
-    logits_val = _predict_logits(booster, x[va], n_rounds)
-    logits_test = _predict_logits(booster, x[te], n_rounds)
+    logits_val = _predict_logits(booster, x[va], n_rounds, cfg)
+    logits_test = _predict_logits(booster, x[te], n_rounds, cfg)
     temperature = fit_temperature(logits_val, y[va]) if cfg.calibrate else 1.0
     return per_sample_nll(logits_test, y[te], temperature), temperature, n_rounds
 
@@ -285,8 +285,11 @@ def _fit_xgb(
     if cfg.n_threads is not None:
         params["nthread"] = cfg.n_threads
 
-    d_tr = xgb.DMatrix(x_tr, label=y_tr)
-    d_va = xgb.DMatrix(x_va, label=y_va)
+    # The thread limit must also be passed when building each DMatrix:
+    # otherwise XGBoost uses every core just to load the data, which defeats
+    # running several experiments side by side (research log, 2026-12-10).
+    d_tr = xgb.DMatrix(x_tr, label=y_tr, nthread=_dmatrix_threads(cfg))
+    d_va = xgb.DMatrix(x_va, label=y_va, nthread=_dmatrix_threads(cfg))
     booster = xgb.train(
         params,
         d_tr,
@@ -302,10 +305,16 @@ def _fit_xgb(
     return booster, n_rounds
 
 
-def _predict_logits(booster: xgb.Booster, x: np.ndarray, n_rounds: int) -> np.ndarray:
+def _predict_logits(booster: xgb.Booster, x: np.ndarray, n_rounds: int, cfg: JudgeConfig) -> np.ndarray:
     """Raw scores before the sigmoid/softmax, as (n, J) logits."""
-    margins = booster.predict(xgb.DMatrix(x), output_margin=True, iteration_range=(0, n_rounds))
+    d = xgb.DMatrix(x, nthread=_dmatrix_threads(cfg))
+    margins = booster.predict(d, output_margin=True, iteration_range=(0, n_rounds))
     return as_two_column_logits(margins)
+
+
+def _dmatrix_threads(cfg: JudgeConfig) -> int:
+    """Threads for building a DMatrix: the configured number, or -1 (all cores)."""
+    return cfg.n_threads if cfg.n_threads is not None else -1
 
 
 def _validate_arrays(c: ArrayLike, c_hat: ArrayLike, y: ArrayLike) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

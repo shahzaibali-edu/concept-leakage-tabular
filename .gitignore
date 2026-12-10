@@ -1,0 +1,37 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Secrets (never commit) ---
+.env
+*.key
+kaggle.json
+
+# --- Data: never commit datasets. Only data/README.md is tracked. ---
+data/*
+!data/README.md
+
+# --- Results ---
+# Small summaries (CSV, JSON, PNG) ARE committed as evidence.
+# Large raw outputs and model files are not.
+results/**/raw/
+*.joblib
+*.pt
+*.ckpt
+*.parquet

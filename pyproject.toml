@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "concept-leakage"
+version = "0.1.0"
+description = "Measuring concept leakage in concept bottleneck models on tabular data."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Shahzaib Ali" }]
+requires-python = ">=3.12"
+# Minimum versions the code needs. Exact versions used for results are in requirements.txt.
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "xgboost>=2.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

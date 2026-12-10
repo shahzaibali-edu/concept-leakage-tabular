@@ -1,0 +1,100 @@
+# Concept leakage in tabular concept bottleneck models
+
+**Status:** work in progress, started December 2026.
+
+## Question
+
+Concept bottleneck models (CBMs) first predict human-readable concepts (for a
+traffic accident: *is there a junction? a traffic signal? is it night? is it
+raining?*) and then predict the target only from those concepts. This makes
+their decisions inspectable. But the predicted concepts are probabilities, and
+their exact values can carry information beyond the concepts themselves. The
+model can exploit this hidden information, so the explanation no longer
+reflects what the model actually uses. This is called **leakage**.
+
+Makonnen, Vandenhirtz, Laguna and Vogt (2025) proposed an information-theoretic
+measure of leakage and validated it on synthetic data. This project:
+
+1. reimplements the measure and checks it against the paper's synthetic
+   results; and
+2. applies it to real tabular data: CBMs that predict accident severity from
+   weather, location and time through road-context concepts (US Accidents),
+   including positive controls with variables known to leak.
+
+## Method in one line
+
+`leakage = I(y; ĉ | c) = H(y | c) − H(y | ĉ, c)`, where each conditional
+entropy is estimated by the test negative log-likelihood of a calibrated
+XGBoost classifier: one that sees the true concepts `c`, and one that also sees
+the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
+
+## Progress
+
+- [x] Leakage estimator with tests on problems with known answers
+- [ ] Paper's synthetic generator; one regime of Figure 1 compared with the authors' results
+- [ ] CBM on US Accidents; leakage across concept-loss weights (λ)
+- [ ] Positive control: post-crash `Distance(mi)` as a known leak
+- [ ] What leaks? Conditioning on reporting source and year
+- [ ] Does leakage predict failure under temporal shift (2022–23)?
+
+Decisions, findings and open questions are recorded in
+[`notes/research_log.md`](notes/research_log.md).
+
+## Repository layout
+
+```
+src/concept_leakage/     the Python package
+    estimator.py         two-judge leakage estimator (paper Eq. 3-5)
+    calibration.py       temperature scaling and NLL
+    toy.py               toy problems with known leakage (for testing)
+    provenance.py        records code/package versions with every result
+tests/                   unit tests (run with pytest)
+scripts/                 experiment scripts that write to results/
+configs/                 experiment configurations
+results/                 small result summaries (CSV/JSON/PNG), committed
+data/                    datasets (not committed; see data/README.md)
+notes/research_log.md    dated lab notebook
+```
+
+## Setup
+
+Requires Python 3.12 or newer.
+
+```bash
+python -m venv .venv
+# Windows (PowerShell):  .venv\Scripts\Activate.ps1
+# macOS / Linux:         source .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+pytest
+```
+
+Check the estimator on toy problems (a few minutes):
+
+```bash
+python scripts/check_estimator.py --seeds 20
+```
+
+## Relation to other work
+
+- The measure: Makonnen et al. (2025), code at
+  [MMakonnen/leakage-cbm](https://github.com/MMakonnen/leakage-cbm). That
+  repository has no licence, so this project is an independent
+  reimplementation; the authors' code is only run locally for comparison.
+- The data pipeline builds on my group course project
+  [Road-Accident-Hotspot-Miner](https://github.com/shahzaibali-edu/Road-Accident-Hotspot-Miner).
+
+## References
+
+- Makonnen, M., Vandenhirtz, M., Laguna, S., Vogt, J. E. (2025). Measuring
+  Leakage in Concept-Based Methods: An Information Theoretic Approach. ICLR 2025
+  Workshop on XAI4Science. arXiv:2504.09459.
+- Koh, P. W., et al. (2020). Concept Bottleneck Models. ICML.
+- Guo, C., Pleiss, G., Sun, Y., Weinberger, K. Q. (2017). On Calibration of
+  Modern Neural Networks. ICML.
+- Moosavi, S., et al. (2019). A Countrywide Traffic Accident Dataset.
+  arXiv:1906.05409.
+
+## Licence
+
+Code: MIT (see `LICENSE`). Data: see `data/README.md` for the dataset's own licence.

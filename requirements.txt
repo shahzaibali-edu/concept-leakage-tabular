@@ -6,10 +6,15 @@
 #
 # When you add a library, pin its exact version here in the same commit as the
 # code that uses it, and note the change in notes/research_log.md.
+#
+# torch: on Windows and macOS, PyPI's wheel is CPU-only (about 130 MB). On Linux,
+# install the CPU build first to avoid ~2 GB of CUDA libraries:
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 
 numpy==2.5.5
 scipy==1.18.1
 xgboost==3.4.1
 scikit-learn==1.10.0
 matplotlib==3.11.2
+torch==2.15.0
 pytest==9.2.0

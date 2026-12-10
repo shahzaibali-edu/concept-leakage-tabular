@@ -57,7 +57,6 @@ real data.
 **Findings (toy problems, n = 6000, 50 seeds per scenario).**
 Evidence: `results/estimator_checks/2026-12-10_42a47a2/summary.csv`
 
-
 | Judge settings | Mean estimate when true leakage = 0 | Mean estimate, leak α = 1.0 | Weak leak (α = 0.3): share of runs with 95% interval above 0 |
 |---|---|---|---|
 | `default` (ours) | −0.007 to −0.010 (binary); −0.020 (3 classes) | +0.147 | 100% |
@@ -93,3 +92,80 @@ Evidence: `results/estimator_checks/2026-12-10_42a47a2/summary.csv`
 
 **Next.** The paper's synthetic data generator (Section 2.2) and one regime of
 Figure 1, compared with the authors' saved results.
+
+---
+
+## 2026-12-10 (Thu): reproduction on my laptop, and a speed problem
+
+**Reproduction.** Ran `python scripts/check_estimator.py --seeds 50` on my
+laptop (Windows 11, Python 3.13.13, XGBoost using all threads). Results:
+`results/estimator_checks/2026-12-10_42a47a2/`. All 24 rows agree with the
+first run (9 Dec, Linux, 2 cores) to within 0.0007 nats, and the
+`paper_cbm` and `paper_validation` rows are identical. The tiny differences
+come from the thread count changing the order of floating-point sums, which
+can move the early-stopping round by one. All three findings of 9 Dec hold.
+
+**Speed problem.** The 50-seed check took 1,366 s on the laptop, against about
+300 s on the 2-core Linux machine. Diagnosed with `scripts/diagnose_speed.py`
+(Power mode: Best performance, charger connected):
+
+| Measurement | Laptop (Windows 11, 22 logical cores) | Linux, 2 cores |
+|---|---|---|
+| Pure Python loop (core speed) | 0.126 s | 0.113 s |
+| XGBoost per round, toy data, 1 thread | 0.91 ms | 0.33 ms |
+| XGBoost per round, 4 threads (laptop's best) | 0.74 ms | 0.25 ms |
+| XGBoost per round, 22 threads | 1.24 ms | – |
+| Extra cost per round of validation | about 0.5 ms | about 0.06 ms |
+| Build one DMatrix / one predict call | 1.40 / 0.23 ms | 0.34 / 0.03 ms |
+| One full toy estimate (4 threads) | 0.77 s | 0.17 s |
+
+Conclusion: the CPU is as fast per core. XGBoost's fixed costs per call and
+per boosting round are 3–8× higher on Windows. On toy-sized data (3,600
+training rows) these fixed costs dominate, and more than about 4 threads
+makes things slower, not faster. Expected not to matter much for large
+datasets, where the real computation dominates. To be checked on US
+Accidents rather than assumed.
+
+**Decision.** Added `src/concept_leakage/parallel.py` and a `--jobs` option to
+`scripts/check_estimator.py`: many runs at once, each on 1 thread. Workers use
+the "spawn" start method on every platform, because Linux's default ("fork")
+copies running XGBoost threads and can deadlock. A `--jobs 2` run gave results
+identical, row by row, to a sequential 1-thread run.
+
+**First timing attempt: more jobs did not help.** `--seeds 6 --presets
+default` (48 runs) took 22 s with 4 jobs, 21 s with 8, 25 s with 12, and 22 s
+with 16. With 16 jobs each run took about 5 s instead of about 0.9 s alone, so
+the processes were slowing each other down.
+
+**Cause (bug in my code).** `n_threads=1` was passed to XGBoost training but
+not to `xgb.DMatrix(...)`, which builds XGBoost's data structure 8 times per
+run. DMatrix defaults to all cores, so 16 workers on a 22-thread CPU could
+start hundreds of competing threads. Idle threads also keep a core busy for a
+moment after each use while they wait for more work.
+
+**Fix.**
+1. `estimator.py` passes the thread limit to every DMatrix.
+2. `parallel.py` sets `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and
+   `MKL_NUM_THREADS` in worker processes, so no library inside them can
+   start one thread per core.
+
+Results after the fix are identical, row by row, to the earlier sequential
+1-thread run. Also changed `provenance.py` so that `git_dirty` only flags
+uncommitted changes to code (`src`, `scripts`, `configs`, `tests`,
+`pyproject.toml`, `requirements.txt`), not to notes.
+
+Timing on the laptop, `--seeds 6 --presets default` (48 runs, seconds):
+
+| --jobs | Before fix | After fix |
+|---|---|---|
+| 1 (`--threads 1`) | not measured| 57 |
+| 4 | 22 | 19 |
+| 8 | 21 | 16 |
+| 12 | 25 | 22 |
+| 16 | 22 | 21 |
+
+
+Short runs like these include a few seconds of start-up while the workers load
+their libraries, so long experiments gain more than this table shows.
+
+Default for small runs on this laptop: `--jobs 8`.

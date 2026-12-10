@@ -49,7 +49,13 @@ import numpy as np
 import xgboost as xgb
 from numpy.typing import ArrayLike
 
-from .calibration import as_two_column_logits, fit_temperature, per_sample_nll
+from .calibration import (
+    as_two_column_logits,
+    authors_log_probs,
+    fit_temperature,
+    fit_temperature_authors_lbfgs,
+    per_sample_nll,
+)
 
 __all__ = ["JudgeConfig", "PRESETS", "LeakageResult", "estimate_leakage"]
 
@@ -77,6 +83,10 @@ class JudgeConfig:
         reg_lambda: L2 regularisation on leaf weights.
         calibrate: fit a temperature on the validation split before computing
             test NLLs.
+        calibration: how the temperature is fitted. "exact" finds the
+            optimum (ours). "authors_lbfgs" reproduces the authors' routine
+            (L-BFGS, lr 0.01, 50 iterations, on log clipped probabilities),
+            used only to reproduce their numbers.
         n_threads: number of CPU threads; None lets XGBoost decide.
         seed: random seed passed to XGBoost.
     """
@@ -90,8 +100,13 @@ class JudgeConfig:
     colsample_bytree: float = 1.0
     reg_lambda: float = 1.0
     calibrate: bool = True
+    calibration: str = "exact"
     n_threads: int | None = None
     seed: int = 0
+
+    def __post_init__(self) -> None:
+        if self.calibration not in ("exact", "authors_lbfgs"):
+            raise ValueError(f"calibration must be 'exact' or 'authors_lbfgs', got {self.calibration!r}.")
 
 
 _XGB_LIBRARY_DEFAULTS = dict(
@@ -107,6 +122,12 @@ PRESETS: dict[str, JudgeConfig] = {
     "paper_validation": JudgeConfig(
         learning_rate=0.3, max_rounds=100, early_stopping_rounds=None, calibrate=True,
         **_XGB_LIBRARY_DEFAULTS,
+    ),
+    # Reproduces the authors' validation pipeline as closely as we can:
+    # XGBoost library defaults + their temperature-fitting routine.
+    "paper_replica": JudgeConfig(
+        learning_rate=0.3, max_rounds=100, early_stopping_rounds=None, calibrate=True,
+        calibration="authors_lbfgs", **_XGB_LIBRARY_DEFAULTS,
     ),
     # Approximates the authors' CBM experiment (Figure 2): eta 0.001 for 100
     # rounds and no temperature scaling. Used to test the hypothesis that these
@@ -255,7 +276,13 @@ def _fit_and_score(
     booster, n_rounds = _fit_xgb(x[tr], y[tr], x[va], y[va], n_classes, cfg)
     logits_val = _predict_logits(booster, x[va], n_rounds, cfg)
     logits_test = _predict_logits(booster, x[te], n_rounds, cfg)
-    temperature = fit_temperature(logits_val, y[va]) if cfg.calibrate else 1.0
+    if not cfg.calibrate:
+        temperature = 1.0
+    elif cfg.calibration == "authors_lbfgs":
+        logits_val, logits_test = authors_log_probs(logits_val), authors_log_probs(logits_test)
+        temperature = fit_temperature_authors_lbfgs(logits_val, y[va])
+    else:
+        temperature = fit_temperature(logits_val, y[va])
     return per_sample_nll(logits_test, y[te], temperature), temperature, n_rounds
 
 

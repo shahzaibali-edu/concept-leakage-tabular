@@ -31,6 +31,8 @@ __all__ = [
     "per_sample_nll",
     "mean_nll",
     "fit_temperature",
+    "authors_log_probs",
+    "fit_temperature_authors_lbfgs",
 ]
 
 
@@ -130,3 +132,106 @@ def fit_temperature(
     if objective(result.x) > objective(0.0):
         t_best = 1.0
     return t_best
+
+
+# --------------------------------------------------------------------------
+# Replica of the authors' temperature scaling (for comparison only)
+# --------------------------------------------------------------------------
+
+def authors_log_probs(logits: ArrayLike) -> np.ndarray:
+    """log(clip(softmax(logits), 1e-9, 1 - 1e-9)), as the authors' XGBoost wrapper computes.
+
+    They calibrate XGBoost on the log of clipped predicted probabilities. For
+    any probability not hitting the clip, this differs from the raw logits by
+    a per-row constant, which a softmax ignores.
+    """
+    z = as_two_column_logits(logits)
+    p = np.exp(log_softmax(z, axis=1))
+    return np.log(np.clip(p, 1e-9, 1.0 - 1e-9))
+
+
+def fit_temperature_authors_lbfgs(
+    logits: ArrayLike,
+    y: ArrayLike,
+    lr: float = 0.01,
+    max_iter: int = 50,
+    tolerance_grad: float = 1e-7,
+    tolerance_change: float = 1e-9,
+) -> float:
+    """Fit T the way the authors' code does: torch.optim.LBFGS(lr=0.01, max_iter=50).
+
+    Re-implements PyTorch's L-BFGS (no line search) for a single parameter T,
+    starting from T = 1, minimising mean cross-entropy of softmax(logits / T).
+    It follows torch.optim.LBFGS step by step: the first step is
+    lr * min(1, 1/|g|) * (-g), every later step is lr times the quasi-Newton
+    direction, with PyTorch's default stopping rules.
+
+    With lr = 0.01 each step covers only about 1% of the quasi-Newton step,
+    so 50 iterations may stop well short of the best temperature. Pass the
+    output of authors_log_probs as `logits` to match their pipeline.
+
+    Use this only to reproduce the authors' numbers. For our own estimates,
+    fit_temperature finds the optimum.
+    """
+    z = as_two_column_logits(logits)
+    y = np.asarray(y, dtype=np.int64)
+    rows = np.arange(len(y))
+
+    def loss_and_grad(t: float) -> tuple[float, float]:
+        scaled = z / t
+        log_p = log_softmax(scaled, axis=1)
+        loss = float(-log_p[rows, y].mean())
+        p = np.exp(log_p)
+        # dL/dT = mean_i( z_iy - sum_j p_ij z_ij ) / T^2
+        grad = float(((z[rows, y] - (p * z).sum(axis=1)) / t**2).mean())
+        return loss, grad
+
+    t_param = 1.0
+    max_eval = max_iter * 5 // 4
+    loss, g = loss_and_grad(t_param)
+    if abs(g) <= tolerance_grad:
+        return t_param
+
+    old_dirs: list[float] = []   # y_k = g_{k+1} - g_k
+    old_stps: list[float] = []   # s_k = step taken
+    h_diag = 1.0
+    d = step = prev_g = prev_loss = 0.0
+    evals = 1
+    for n_iter in range(1, max_iter + 1):
+        if n_iter == 1:
+            d = -g
+        else:
+            y_k = g - prev_g
+            s_k = d * step
+            ys = y_k * s_k
+            if ys > 1e-10:
+                old_dirs.append(y_k)
+                old_stps.append(s_k)
+                h_diag = ys / (y_k * y_k)
+            # Two-loop recursion (one dimension, but kept general).
+            q = -g
+            al = []
+            for y_i, s_i in zip(reversed(old_dirs), reversed(old_stps)):
+                a = (s_i * q) / (y_i * s_i)
+                al.append(a)
+                q -= a * y_i
+            r = q * h_diag
+            for (y_i, s_i), a in zip(zip(old_dirs, old_stps), reversed(al)):
+                be = (y_i * r) / (y_i * s_i)
+                r += s_i * (a - be)
+            d = r
+        prev_g, prev_loss = g, loss
+        step = min(1.0, 1.0 / abs(g)) * lr if n_iter == 1 else lr
+        if g * d > -tolerance_change:
+            break
+        t_param += step * d
+        if n_iter != max_iter:
+            loss, g = loss_and_grad(t_param)
+            evals += 1
+        if n_iter == max_iter or evals >= max_eval:
+            break
+        if abs(g) <= tolerance_grad or abs(d * step) <= tolerance_change:
+            break
+        if abs(loss - prev_loss) < tolerance_change:
+            break
+    return float(t_param)

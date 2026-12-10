@@ -31,7 +31,8 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 ## Progress
 
 - [x] Leakage estimator with tests on problems with known answers
-- [ ] Paper's synthetic generator; one regime of Figure 1 compared with the authors' results
+- [x] Paper's synthetic generator, reproducing the authors' datasets exactly (same seeds, same data)
+- [ ] One regime of Figure 1 compared with the authors' published results
 - [ ] CBM on US Accidents; leakage across concept-loss weights (λ)
 - [ ] Positive control: post-crash `Distance(mi)` as a known leak
 - [ ] What leaks? Conditioning on reporting source and year
@@ -49,9 +50,10 @@ src/concept_leakage/     the Python package
     toy.py               toy problems with known leakage (for testing)
     provenance.py        records code/package versions with every result
     parallel.py          runs independent experiments side by side
+    synthetic.py         the paper's synthetic data (Section 2.2), exact replica
 tests/                   unit tests (run with pytest)
 scripts/                 experiment scripts that write to results/
-configs/                 experiment configurations
+configs/                 experiment configurations (TOML)
 results/                 small result summaries (CSV/JSON/PNG), committed
 data/                    datasets (not committed; see data/README.md)
 notes/research_log.md    dated lab notebook
@@ -80,6 +82,16 @@ python scripts/check_estimator.py --seeds 20 --jobs 8
 datasets this is much faster than one experiment using many threads (see
 `notes/research_log.md`, 2026-12-10). `python scripts/diagnose_speed.py`
 shows where time goes on a given machine.
+
+Reproduce one regime of the paper's synthetic validation (Figure 1) on the
+authors' exact datasets, then compare with their published results:
+
+```bash
+git clone https://github.com/MMakonnen/leakage-cbm data/external/leakage-cbm   # once; not committed
+python scripts/check_generator_matches_authors.py
+python scripts/run_synthetic_validation.py --config configs/synthetic/fig1_xgb_n10000_d500_k50_noise0.5.toml --jobs 8
+python scripts/compare_with_authors.py --run results/synthetic_validation/<name>/<date>_<commit>
+```
 
 ## Relation to other work
 

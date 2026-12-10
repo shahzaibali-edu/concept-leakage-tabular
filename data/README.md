@@ -25,6 +25,16 @@ To use it, copy that file to:
 
     data/cleaned_data.parquet
 
-## Synthetic data (Day 2)
+## Synthetic data
 
-Generated on the fly by code in `src/concept_leakage/`; nothing to download.
+Generated on the fly by `src/concept_leakage/synthetic.py`; nothing to download.
+
+## The authors' repository (for comparison only)
+
+`scripts/compare_with_authors.py` and `scripts/check_generator_matches_authors.py`
+read the authors' published results and generator from a local clone:
+
+    git clone https://github.com/MMakonnen/leakage-cbm data/external/leakage-cbm
+
+It lives under `data/`, so git ignores it. Their repository has no licence:
+it is only run and read locally, never copied into this repository.

@@ -19,6 +19,10 @@ __all__ = ["get_provenance"]
 
 _PACKAGES = ("concept-leakage", "numpy", "scipy", "xgboost", "pandas", "scikit-learn", "torch")
 
+# Paths whose uncommitted changes could change a result. The ":/" prefix makes
+# git read them relative to the repository root.
+CODE_PATHS = (":/src", ":/scripts", ":/configs", ":/tests", ":/pyproject.toml", ":/requirements.txt")
+
 
 def get_provenance(extra: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return a JSON-serialisable dict describing the current run.
@@ -26,10 +30,11 @@ def get_provenance(extra: dict[str, Any] | None = None) -> dict[str, Any]:
     Keys: timestamp_utc, git_commit, git_dirty, python, platform, packages,
     command, plus anything passed in `extra` (e.g. the script's arguments).
 
-    git_dirty=True means tracked files had uncommitted changes when the run
-    started, so the commit hash alone does not fully describe the code that
-    ran. New files that git does not track yet (e.g. a draft log entry) are
-    ignored. Commit before producing results you intend to keep.
+    git_dirty=True means files that can affect results (CODE_PATHS) had
+    uncommitted changes when the run started, so the commit hash alone does
+    not fully describe the code that ran. Edits to notes or the README, and
+    new untracked files, are ignored. Commit before producing results you
+    intend to keep.
     """
     info: dict[str, Any] = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -67,5 +72,5 @@ def _git(args: list[str]) -> str | None:
 
 
 def _git_dirty() -> bool | None:
-    status = _git(["status", "--porcelain", "--untracked-files=no"])
+    status = _git(["status", "--porcelain", "--untracked-files=no", "--", *CODE_PATHS])
     return None if status is None else bool(status)

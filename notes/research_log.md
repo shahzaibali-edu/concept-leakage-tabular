@@ -267,3 +267,76 @@ Installed PyTorch 2.15.0 (CPU). `tests/test_synthetic.py::test_lbfgs_replica_mat
 now runs and passes: our NumPy replica of the authors' temperature fitting gives
 the same temperature as `torch.optim.LBFGS(lr=0.01, max_iter=50)` to a relative
 tolerance of 1e-6. This resolves caveat 2 of today's Figure 1 entry.
+
+---
+
+## 2026-12-10 (Thu, night): US Accidents as a CBM problem, and the concept check (E0)
+
+**Data.** `data/cleaned_data.parquet` from my group project (496,801 rows; not in
+the repository). Loaded by `src/concept_leakage/us_accidents.py`.
+
+**Mapping.**
+- **x** (14 inputs):
+  - 6 weather sensors (Temperature, Humidity, Pressure, Visibility, Wind speed,
+    Precipitation)
+  - location (Start_Lat, Start_Lng)
+  - Hour, Month and DayOfWeek as sin/cos
+- **Excluded from x:**
+  - every concept column
+  - Source and Year (reporting confounders)
+  - Distance(mi) (post-crash)
+
+  These can be added on purpose with `extra_inputs`, as known leaks.
+- **Candidate concepts** (17): the 12 road flags, Night (from Sunrise_Sunset),
+  and Rain, Snow_Ice, Fog_Haze and Storm (from Weather_Category).
+- **y:** High_Severity (19.5% positive).
+
+**Decisions.**
+1. Dropped the 12,585 rows whose concept values are unknown (Sunrise_Sunset or
+   Weather_Category = "Unknown"), because a CBM needs a true value for every
+   concept. 484,216 rows remain.
+2. Splits:
+   - The test set is the project's existing test split (`~train_mask`).
+   - The other rows are divided, stratified by y, into cbm_train / cbm_val
+     (to train the CBM) and probe_train / probe_val (to train the leakage
+     judges). So the judges only ever see concept predictions for rows the
+     CBM never trained on (the cross-fitting planned on 9 Dec).
+3. Missing sensor values (2–7% per sensor) are filled with medians, and inputs
+   are standardised, using cbm_train rows only, to avoid data leakage.
+   `tests/test_us_accidents.py` checks that changing test rows leaves the
+   preprocessing unchanged.
+4. Concept selection rule: keep every candidate with prevalence ≥ 0.5%. This
+   gives 12 concepts: Traffic_Signal, Crossing, Junction, Stop, Station,
+   Amenity, Railway, Night, Rain, Snow_Ice, Fog_Haze, Storm. Dropped:
+   Give_Way (0.49%), No_Exit, Traffic_Calming, Bump and Roundabout (10
+   training positives; AUC about 0.52). The rule uses prevalence only, never
+   severity, so it cannot steer the leakage results.
+
+**E0 results.** Command: `python scripts/us_accidents_concept_check.py --jobs 8`.
+Results: `results/us_accidents/concept_check/2026-12-10_8b5fa2e/concepts.csv`
+(70 s with `--jobs 8`; identical to the third decimal to a first run on a 2-core Linux machine).
+XGBoost per concept, test AUC:
+1. Night and the weather concepts are almost perfectly predictable from sensors
+   and time (AUC 0.95–0.997). They are closely tied to visibility,
+   precipitation, temperature and hour of day.
+2. The road flags are moderately predictable (AUC about 0.71–0.86 from all
+   inputs), and almost all of that comes from location: location alone gives
+   0.75–0.89, while weather + time alone gives only 0.57–0.64. Crashes repeat
+   at the same places, so location identifies nearby points of interest.
+3. 3. For all seven selected road flags, location alone beats all inputs, by
+   0.02–0.08 AUC (the same holds for the dropped flags except Roundabout,
+   which no input group can predict). My guess is that the trees overfit the extra sensor and time columns
+   (near-identical weather readings are shared by nearby crashes at the same
+   time). Untested. Consequence for the CBM: the concept encoder needs a good
+   representation of location (planned: Fourier features of latitude and
+   longitude) and regularisation.
+4. Concept prevalence shifts over time:
+   - Traffic_Signal: 17.0% (2016–2021) vs. 8.9% (2022–2023)
+   - Crossing: 12.2% vs. 9.0%
+   - Snow_Ice and Storm are more common in 2022–2023
+
+   So in the temporal-shift experiment (E4), the concept distribution itself
+   changes, not only how severity is reported.
+
+**Next.** CBM in PyTorch (concept encoder with Fourier location features),
+then the pilot: λ sweep (E1) and the Distance(mi) positive control (E2).

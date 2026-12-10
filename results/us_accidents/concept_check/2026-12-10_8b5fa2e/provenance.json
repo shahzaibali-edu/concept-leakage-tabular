@@ -1,0 +1,71 @@
+{
+  "timestamp_utc": "2026-12-10T15:34:32+00:00",
+  "git_commit": "8b5fa2ee38a3de06ff89a21b9d3874256992938b",
+  "git_dirty": false,
+  "python": "3.13.13",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "concept-leakage": "0.1.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "xgboost": "3.4.1",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "torch": "2.15.0"
+  },
+  "command": "us_accidents_concept_check.py --jobs 8",
+  "args": {
+    "data": "data/cleaned_data.parquet",
+    "split": "stratified",
+    "seed": 0,
+    "jobs": 8,
+    "threads": null,
+    "out_dir": "results/us_accidents/concept_check"
+  },
+  "threads_per_run": 1,
+  "dataset_info": {
+    "rows_in": 496801,
+    "dropped_unknown_sunrise_sunset": 1535,
+    "dropped_unknown_weather": 11238,
+    "dropped_total": 12585,
+    "rows_out": 484216,
+    "split": "stratified",
+    "target": "High_Severity",
+    "seed": 0,
+    "extra_inputs": [],
+    "split_sizes": {
+      "cbm_train": 174278,
+      "cbm_val": 19365,
+      "probe_train": 174279,
+      "probe_val": 19365,
+      "test": 96929
+    },
+    "positive_rate": {
+      "cbm_train": 0.1950160089053122,
+      "cbm_val": 0.19504260263361736,
+      "probe_train": 0.1950148899178903,
+      "probe_val": 0.19504260263361736,
+      "test": 0.19507061870028577
+    },
+    "concept_prevalence_cbm_train": {
+      "Traffic_Signal": 0.1492328348959708,
+      "Crossing": 0.11376651097671536,
+      "Junction": 0.07427787787328291,
+      "Stop": 0.02720940107185072,
+      "Station": 0.02668150885367057,
+      "Amenity": 0.012434156921699814,
+      "Railway": 0.008819242818944445,
+      "Give_Way": 0.00491169281263269,
+      "No_Exit": 0.00246732232410287,
+      "Traffic_Calming": 0.0009926668885344104,
+      "Bump": 0.00047625058814078656,
+      "Roundabout": 1.7213876679787466e-05,
+      "Night": 0.3074455754598974,
+      "Rain": 0.0679316953373346,
+      "Snow_Ice": 0.023835481242612377,
+      "Fog_Haze": 0.026865123538254973,
+      "Storm": 0.011682484306682428
+    }
+  },
+  "elapsed_seconds": 70.3
+}

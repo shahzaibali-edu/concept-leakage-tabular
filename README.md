@@ -33,6 +33,7 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 - [x] Leakage estimator with tests on problems with known answers
 - [x] Paper's synthetic generator, reproducing the authors' datasets exactly (same seeds, same data)
 - [x] One regime of Figure 1 compared with the authors' published results (see below)
+- [x] US Accidents as a CBM problem: inputs, 12 concepts, leak-free preprocessing; concept check (E0)
 - [ ] CBM on US Accidents; leakage across concept-loss weights (λ)
 - [ ] Positive control: post-crash `Distance(mi)` as a known leak
 - [ ] What leaks? Conditioning on reporting source and year
@@ -72,6 +73,7 @@ src/concept_leakage/     the Python package
     provenance.py        records code/package versions with every result
     parallel.py          runs independent experiments side by side
     synthetic.py         the paper's synthetic data (Section 2.2), exact replica
+    us_accidents.py      US Accidents as x -> concepts -> severity, with splits
 tests/                   unit tests (run with pytest)
 scripts/                 experiment scripts that write to results/
 configs/                 experiment configurations (TOML)

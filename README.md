@@ -34,8 +34,9 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 - [x] Paper's synthetic generator, reproducing the authors' datasets exactly (same seeds, same data)
 - [x] One regime of Figure 1 compared with the authors' published results (see below)
 - [x] US Accidents as a CBM problem: inputs, 12 concepts, leak-free preprocessing; concept check (E0)
-- [ ] CBM on US Accidents; leakage across concept-loss weights (λ)
-- [ ] Positive control: post-crash `Distance(mi)` as a known leak
+- [x] CBMs in PyTorch (joint and independent), tested on a problem with a known bypass
+- [ ] Pilot on US Accidents: leakage across concept-loss weights λ (E1)
+- [ ] Positive control: post-crash `Distance(mi)` as a known leak (E2)
 - [ ] What leaks? Conditioning on reporting source and year
 - [ ] Does leakage predict failure under temporal shift (2022–23)?
 
@@ -74,6 +75,7 @@ src/concept_leakage/     the Python package
     parallel.py          runs independent experiments side by side
     synthetic.py         the paper's synthetic data (Section 2.2), exact replica
     us_accidents.py      US Accidents as x -> concepts -> severity, with splits
+    cbm.py               concept bottleneck models (PyTorch): joint and independent
 tests/                   unit tests (run with pytest)
 scripts/                 experiment scripts that write to results/
 configs/                 experiment configurations (TOML)
@@ -116,6 +118,15 @@ python scripts/run_synthetic_validation.py --config configs/synthetic/fig1_xgb_n
 python scripts/compare_with_authors.py --run results/synthetic_validation/<name>/<date>_<commit>
 ```
 
+Train CBMs on US Accidents and measure their concept leakage (the pilot).
+Needs `data/cleaned_data.parquet` (see `data/README.md`). Run the smoke test
+first (about a minute; its numbers are not results), then the pilot:
+
+```bash
+python scripts/run_cbm_leakage.py --config configs/us_accidents/pilot_e1_e2.toml --jobs 8 --smoke
+python scripts/run_cbm_leakage.py --config configs/us_accidents/pilot_e1_e2.toml --jobs 8
+```
+
 ## Relation to other work
 
 - The measure: Makonnen et al. (2025), code at
@@ -131,6 +142,8 @@ python scripts/compare_with_authors.py --run results/synthetic_validation/<name>
   Leakage in Concept-Based Methods: An Information Theoretic Approach. ICLR 2025
   Workshop on XAI4Science. arXiv:2504.09459.
 - Koh, P. W., et al. (2020). Concept Bottleneck Models. ICML.
+- Tancik, M., et al. (2020). Fourier Features Let Networks Learn High
+  Frequency Functions in Low Dimensional Domains. NeurIPS.
 - Guo, C., Pleiss, G., Sun, Y., Weinberger, K. Q. (2017). On Calibration of
   Modern Neural Networks. ICML.
 - Moosavi, S., et al. (2019). A Countrywide Traffic Accident Dataset.

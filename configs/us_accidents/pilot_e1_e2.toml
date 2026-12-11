@@ -1,0 +1,68 @@
+# Pilot E1 + E2: concept leakage of CBMs trained on US Accidents.
+#
+# E1 ("base"): joint soft CBMs over a grid of concept-loss weights lambda, with
+#    an independent CBM (encoder never sees y) as the reference.
+# E2 ("distance"): the same with Distance(mi) added to x. Distance is measured
+#    after the crash and is strongly related to severity, so it is a known
+#    bypass: a joint CBM can route it through c_hat, so leakage should rise.
+#
+# Ablation ("no_fourier"): independent CBM without the Fourier features of
+#    latitude/longitude, to show what they add to concept quality.
+#
+# Concepts: DEFAULT_CONCEPTS (7 road flags, Night, 4 weather states), chosen in
+# E0 before any severity model was trained.
+
+name = "pilot_e1_e2"
+
+[data]
+path = "data/cleaned_data.parquet"
+target = "High_Severity"     # Severity >= 3 (19.5% of rows)
+split = "stratified"         # test rows = the project's ~train_mask
+concepts = "default"
+subsample = 0                # 0 = use all rows
+
+[seeds]
+# Each seed changes the cbm/probe division, the CBM's initialisation and batch
+# order, and the judges' subsampling.
+values = [0, 1, 2]
+
+[cbm]
+hidden = [256, 256]          # concept encoder
+head_hidden = 32             # task head on c_hat
+fourier_per_scale = 32       # random Fourier features of latitude/longitude
+fourier_scales = [1.0, 4.0, 16.0, 64.0]
+lr = 1e-3
+weight_decay = 1e-5
+batch_size = 1024
+max_epochs = 30
+patience = 4
+
+[judges]
+# First preset is primary (plot and main table). The others show how much the
+# estimate depends on the judge:
+#   tabular:   depth 6, eta 0.1, early stopping (converges on these data)
+#   default:   depth 3, eta 0.05 (our synthetic-data default)
+#   paper_cbm: the authors' CBM-experiment settings (eta 0.001, 100 rounds,
+#              no temperature scaling); tests the hypothesis that these
+#              settings shrink leakage estimates.
+presets = ["tabular", "default", "paper_cbm"]
+hard_concepts = true         # also measure 1[c_hat > 0.5] (primary judge only)
+
+[[variant]]
+name = "base"
+extra_inputs = []
+lambdas = [0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30]
+independent = true
+
+[[variant]]
+name = "distance"
+extra_inputs = ["Distance(mi)"]
+lambdas = [0.01, 0.1, 1, 10]
+independent = true
+
+[[variant]]
+name = "no_fourier"
+extra_inputs = []
+lambdas = []
+independent = true
+cbm = { fourier_per_scale = 0 }

@@ -136,6 +136,11 @@ PRESETS: dict[str, JudgeConfig] = {
         learning_rate=0.001, max_rounds=100, early_stopping_rounds=None, calibrate=False,
         **_XGB_LIBRARY_DEFAULTS,
     ),
+    # For real tabular data (US Accidents). On the raw inputs x, depth-3 judges
+    # were still improving at the 2000-round cap, so I(x; y | c) was
+    # underestimated. Depth 6 with eta 0.1 converges in a few hundred rounds;
+    # depth 8 gave the same estimates (notes/research_log.md, 2026-12-10, CBM).
+    "tabular": JudgeConfig(learning_rate=0.1, max_rounds=5000, max_depth=6),
 }
 
 

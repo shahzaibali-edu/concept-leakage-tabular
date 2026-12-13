@@ -35,8 +35,8 @@ the predicted concepts `ĉ`. See `src/concept_leakage/estimator.py`.
 - [x] One regime of Figure 1 compared with the authors' published results (see below)
 - [x] US Accidents as a CBM problem: inputs, 12 concepts, leak-free preprocessing; concept check (E0)
 - [x] CBMs in PyTorch (joint and independent), tested on a problem with a known bypass
-- [ ] Pilot on US Accidents: leakage across concept-loss weights λ (E1)
-- [ ] Positive control: post-crash `Distance(mi)` as a known leak (E2)
+- [x] Pilot on US Accidents: leakage across concept-loss weights λ (E1)
+- [x] Positive control: post-crash `Distance(mi)` as a known leak (E2)
 - [ ] What leaks? Conditioning on reporting source and year
 - [ ] Does leakage predict failure under temporal shift (2022–23)?
 
@@ -61,6 +61,29 @@ third of the bias of XGBoost's default settings.
 - In every version, leakage falls as b rises, as the paper claims.
 
 ![Leakage vs b: authors vs our replica and calibrated estimates](results/synthetic_validation/fig1_xgb_n10000_d500_k50_noise0.5/2026-12-10_2337333/comparison.png)
+
+**Pilot on US Accidents** (484,216 accidents; binary target: severity ≥ 3;
+12 concepts; joint CBMs at 8 values of λ plus independent CBMs; 3 seeds;
+leakage in nats, mean over seeds, all seed standard deviations ≤ 0.005):
+
+- Leakage falls as the concept-loss weight λ rises: 0.086 at λ = 0.01
+  (95% of the estimated information about severity that the inputs hold
+  beyond the concepts) to 0.032 at λ = 30, close to the independent CBM (0.031).
+- Concept quality alone does not reveal leakage. At λ = 1 the predicted
+  concepts are almost as accurate as the independent CBM's (mean concept AUC 0.863
+  vs 0.866), but leakage is more than twice as high (0.068 vs 0.031), along
+  with task AUC (0.760 vs 0.612).
+- Positive control: adding the post-crash `Distance(mi)` to the inputs raises
+  leakage where the encoder receives task gradients (λ = 0.01: 0.086 → 0.117)
+  and leaves it almost unchanged where it does not (independent: 0.031 →
+  0.033).
+- Independent CBMs are not leak-free on these data (0.031), most likely because
+  the inputs predict severity beyond the concepts; thresholding their concepts at 0.5
+  removes almost all of it (0.001).
+- Judges with the settings of the paper's CBM experiment give 6–15× smaller
+  estimates, with the same ordering.
+
+![Leakage, task AUC and concept AUC vs λ](results/us_accidents/pilot_e1_e2/2026-12-11_37d84dc/leakage_vs_lambda.png)
 
 Details, caveats and open questions: [`notes/research_log.md`](notes/research_log.md).
 

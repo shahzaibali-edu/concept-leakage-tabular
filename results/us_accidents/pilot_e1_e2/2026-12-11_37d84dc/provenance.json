@@ -1,0 +1,114 @@
+{
+  "timestamp_utc": "2026-12-11T05:25:07+00:00",
+  "git_commit": "37d84dc9368583be93128aa84d195e2f2f01e33a",
+  "git_dirty": false,
+  "python": "3.13.13",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "concept-leakage": "0.1.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "xgboost": "3.4.1",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "torch": "2.15.0"
+  },
+  "command": "run_cbm_leakage.py --config configs/us_accidents/pilot_e1_e2.toml --jobs 8",
+  "args": {
+    "config": "configs/us_accidents/pilot_e1_e2.toml",
+    "jobs": 8,
+    "threads": null,
+    "data": null,
+    "seeds": null,
+    "subsample": null,
+    "max_epochs": null,
+    "smoke": false,
+    "out_dir": "results/us_accidents"
+  },
+  "config_file": "configs\\us_accidents\\pilot_e1_e2.toml",
+  "config": {
+    "name": "pilot_e1_e2",
+    "data": {
+      "path": "data/cleaned_data.parquet",
+      "target": "High_Severity",
+      "split": "stratified",
+      "concepts": "default",
+      "subsample": 0
+    },
+    "seeds": {
+      "values": [
+        0,
+        1,
+        2
+      ]
+    },
+    "cbm": {
+      "hidden": [
+        256,
+        256
+      ],
+      "head_hidden": 32,
+      "fourier_per_scale": 32,
+      "fourier_scales": [
+        1.0,
+        4.0,
+        16.0,
+        64.0
+      ],
+      "lr": 0.001,
+      "weight_decay": 1e-05,
+      "batch_size": 1024,
+      "max_epochs": 30,
+      "patience": 4
+    },
+    "judges": {
+      "presets": [
+        "tabular",
+        "default",
+        "paper_cbm"
+      ],
+      "hard_concepts": true
+    },
+    "variant": [
+      {
+        "name": "base",
+        "extra_inputs": [],
+        "lambdas": [
+          0.01,
+          0.03,
+          0.1,
+          0.3,
+          1,
+          3,
+          10,
+          30
+        ],
+        "independent": true
+      },
+      {
+        "name": "distance",
+        "extra_inputs": [
+          "Distance(mi)"
+        ],
+        "lambdas": [
+          0.01,
+          0.1,
+          1,
+          10
+        ],
+        "independent": true
+      },
+      {
+        "name": "no_fourier",
+        "extra_inputs": [],
+        "lambdas": [],
+        "independent": true,
+        "cbm": {
+          "fourier_per_scale": 0
+        }
+      }
+    ]
+  },
+  "threads_per_run": 1,
+  "elapsed_seconds": 1031.8
+}

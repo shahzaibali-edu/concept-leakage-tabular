@@ -340,3 +340,170 @@ XGBoost per concept, test AUC:
 
 **Next.** CBM in PyTorch (concept encoder with Fourier location features),
 then the pilot: λ sweep (E1) and the Distance(mi) positive control (E2).
+
+## 2026-12-10 (night): CBMs on US Accidents, and the pilot (E1, E2)
+
+**Built.**
+- `src/concept_leakage/cbm.py`: concept bottleneck model in PyTorch.
+  - Encoder: MLP (2 × 256, ReLU) on x, plus random Fourier features of
+    latitude/longitude (32 frequencies at each of 4 scales: 1, 4, 16, 64, in
+    standardised units), giving 12 concept logits. Sigmoid gives ĉ. The task
+    head (32 hidden units) sees only ĉ.
+  - joint: task loss + λ · Σ_j BCE(ĉ_j, c_j). The concept losses are summed
+    over the 12 concepts, as in the authors' code, so λ = 1 already gives the
+    concepts 12 times the weight of one concept's mean loss.
+  - independent: the encoder is trained on the concept loss only, and the head
+    is trained on the true c. The encoder never receives a task gradient. A
+    sequential CBM has the same encoder, so it has the same ĉ and the same
+    leakage, and is not run separately.
+  - Adam (lr 1e-3, weight decay 1e-5), batch 1024, at most 30 epochs, early
+    stopping on cbm_val loss (patience 4), best weights restored. No class
+    weights: they distort predicted probabilities, and the measure is built
+    on probabilities.
+- `scripts/run_cbm_leakage.py` and `configs/us_accidents/pilot_e1_e2.toml`.
+  - The judges are trained on the probe rows, which the CBM never saw
+    (cross-fitted ĉ). This differs from the authors' CBM experiment, where
+    g_a is trained on ĉ from the CBM's own training rows.
+  - Ceiling I(x; y | c) for each input set and seed: the same estimator with
+    the raw x in place of ĉ. ĉ is computed from x, so in theory leakage
+    cannot exceed it. Normalised leakage = leakage / ceiling.
+  - Hard concepts 1[ĉ > 0.5] are also measured, with the primary judge only.
+- New judge preset `tabular`: depth 6, eta 0.1, up to 5,000 rounds, early
+  stopping, exact temperature scaling.
+- `tests/test_cbm.py`, 10 tests. Two of them:
+  - Shuffling y leaves an independent CBM's ĉ bit-identical, so its encoder
+    never sees the target.
+  - On a synthetic problem with a known bypass (a feature that affects y but
+    no concept), a joint CBM with λ = 0.01 leaks and the independent CBM does
+    not. In a development check over 4 problem seeds, joint gave 0.14–0.16
+    nats and independent −0.015 to −0.004.
+- Full test suite: 72 passed.
+
+**Design checks during the build.** These were quick development runs on the
+full data (seed 0, not saved in results/). They motivated two decisions. The
+pilot repeats both comparisons over 3 seeds.
+
+1. *Location encoding.* Mean test AUC of the 7 road concepts, independent CBM:
+   - raw latitude/longitude: 0.627
+   - with Fourier features, scales 1–64: 0.792
+   - adding scale 256: 0.795
+
+   For comparison, E0's XGBoost on all inputs gave 0.706–0.858 per flag.
+   Decision: use Fourier features with scales 1–64. The pilot's `no_fourier`
+   variant repeats this comparison.
+2. *Judge capacity.* With the depth-3 `default` judges, the judge on raw x was
+   still improving at the 2,000-round cap.
+
+   | Judge on raw x | Ceiling (nats) | Rounds used |
+   |---|---|---|
+   | depth 3 (`default`) | 0.0786 | 2,000 (cap) |
+   | depth 3, 10,000 rounds | 0.0839 | 4,157 |
+   | depth 6, eta 0.1 | 0.0904 | 861 |
+   | depth 8, eta 0.1 | 0.0901 | 336 |
+
+   Leakage estimates on ĉ moved much less, because judges on ĉ converge
+   sooner. With depth-3 judges, the λ = 0.01 CBM's leakage came out above
+   the ceiling (normalised 1.05). That is impossible in theory, so the
+   ceiling judge was too weak. Decision: `tabular` is the primary judge for
+   US Accidents. `default` is kept as a sensitivity check, and
+   `paper_cbm` (the authors' CBM-experiment settings) tests the hypothesis
+   in the project notes. The script reports round-cap hits for each judge.
+
+**Pilot (E1, E2).** Results: `results/us_accidents/pilot_e1_e2/2026-12-11_37d84dc`
+(clean commit). 3 seeds. Each seed changes the cbm/probe division, the CBM's
+initialisation and batch order, and the judges' subsampling. Primary judge:
+`tabular`. Leakage is in nats, mean ± std over seeds. 1,032 s on the laptop
+with `--jobs 8`.
+
+| Variant | Mode | λ | Leakage | Hard ĉ | Normalised | Task AUC | Concept AUC |
+|---|---|---|---|---|---|---|---|
+| base | joint | 0.01 | 0.0856 ± 0.0023 | 0.0298 | 0.95 | 0.792 | 0.698 |
+| base | joint | 0.03 | 0.0850 ± 0.0018 | 0.0111 | 0.94 | 0.792 | 0.775 |
+| base | joint | 0.1 | 0.0838 ± 0.0015 | 0.0039 | 0.93 | 0.791 | 0.817 |
+| base | joint | 0.3 | 0.0823 ± 0.0011 | 0.0017 | 0.91 | 0.787 | 0.850 |
+| base | joint | 1 | 0.0678 ± 0.0023 | 0.0022 | 0.75 | 0.760 | 0.863 |
+| base | joint | 3 | 0.0421 ± 0.0011 | 0.0018 | 0.47 | 0.688 | 0.867 |
+| base | joint | 10 | 0.0325 ± 0.0011 | 0.0013 | 0.36 | 0.646 | 0.866 |
+| base | joint | 30 | 0.0324 ± 0.0016 | 0.0011 | 0.36 | 0.634 | 0.865 |
+| base | independent | – | 0.0308 ± 0.0010 | 0.0012 | 0.34 | 0.612 | 0.866 |
+| distance | joint | 0.01 | 0.1169 ± 0.0019 | 0.0324 | 0.83 | 0.827 | 0.686 |
+| distance | joint | 0.1 | 0.1133 ± 0.0007 | 0.0050 | 0.81 | 0.820 | 0.815 |
+| distance | joint | 1 | 0.0861 ± 0.0049 | 0.0021 | 0.61 | 0.776 | 0.870 |
+| distance | joint | 10 | 0.0348 ± 0.0026 | 0.0013 | 0.25 | 0.615 | 0.876 |
+| distance | independent | – | 0.0331 ± 0.0022 | 0.0012 | 0.24 | 0.574 | 0.876 |
+| no_fourier | independent | – | 0.0239 ± 0.0001 | 0.0001 | 0.27 | 0.507 | 0.775 |
+
+Ceiling I(x; y | c): 0.0902 (base inputs), 0.1403 (with Distance(mi)).
+
+Judge sensitivity (mean leakage):
+
+| Run | tabular | default | paper_cbm |
+|---|---|---|---|
+| base, λ = 0.01 | 0.0856 | 0.0853 | 0.0141 |
+| base, λ = 1 | 0.0678 | 0.0669 | 0.0112 |
+| base, λ = 30 | 0.0324 | 0.0297 | 0.0025 |
+| base, independent | 0.0308 | 0.0280 | 0.0024 |
+| distance, λ = 0.01 | 0.1169 | 0.1165 | 0.0200 |
+| distance, independent | 0.0331 | 0.0298 | 0.0022 |
+
+Round-cap hits: `tabular` none; `default` 1 of 45 leakage fits and all 6
+ceilings; `paper_cbm` none (it has no early stopping, so a cap hit cannot occur).
+
+**Observations.**
+1. *Leakage falls as λ rises* (E1), the direction the paper found on
+   synthetic data (its Figure 2). It stays at 0.082–0.086 (91–95% of the
+   ceiling) up to λ = 0.3, drops at λ = 1 and 3, and from λ = 10 it is close
+   to the independent CBM. Seed std ≤ 0.0023, far smaller than these steps.
+2. *Concept quality does not reveal leakage.* At λ = 1, mean concept AUC is
+   0.863 against 0.866 for the independent CBM, yet leakage is 2.2× higher
+   (0.068 vs 0.031) and task AUC is 0.760 vs 0.612. Task AUC falls with λ
+   together with leakage; much of the joint CBM's advantage over the
+   independent CBM comes with leakage. (This is a correlation across λ, not
+   a proof of cause.)
+3. *Positive control works* (E2). Adding Distance(mi) raises the ceiling by
+   56% (0.090 → 0.140) and raises leakage where task gradients reach the
+   encoder: +0.031 at λ = 0.01, +0.030 at λ = 0.1, +0.018 at λ = 1. It barely
+   moves it where they are weak or absent: +0.002 at λ = 10 and for the
+   independent CBM, about the size of the seed noise. The measure detects a known leak where
+   the model can route it, and not where it cannot.
+4. *Independent CBMs leak on these data* (0.031, 34% of the ceiling), even
+   though shuffling y leaves their ĉ unchanged (test). Likely reason: here
+   y ⊥ x | c fails (weather, time and place affect severity directly), and
+   soft ĉ is a function of x, so it carries some of that information without
+   any task training. Hard ĉ removes almost all of it (0.0012). This is
+   "passive" leakage, as opposed to the "active" leakage that task gradients
+   add in joint CBMs. As λ → ∞ the joint CBM approaches it from above.
+5. *Hard concepts* remove nearly all leakage from λ = 0.1 on (≤ 0.005), but
+   not at λ = 0.01–0.03 (0.030, 0.011). There, concept AUC is lowest
+   (0.698), so the concepts themselves are being repurposed, and even their
+   0/1 values carry task information.
+6. *Judge choice.* `tabular` and `default` agree within 0.001 up to λ = 1.
+   From λ = 3 on and for independent CBMs, `default` is 4–10% lower, and it
+   hit the round cap on every ceiling, so `tabular` stays primary. Normalised leakage stays
+   ≤ 0.95 with `tabular`, as theory requires.
+7. *The paper's CBM-experiment judge settings shrink estimates* about 6–15×
+   (larger factor at lower leakage) but keep the ordering. This supports
+   the hypothesis in the project notes on real data. It is not yet a test of
+   the authors' Figure 2 itself: their pipeline also trains g_a on in-sample
+   ĉ, which this pilot does not replicate.
+8. *Fourier features* (ablation over 3 seeds): without them, mean concept AUC
+   drops from 0.866 to 0.775, and the independent CBM's task AUC falls to
+   chance (0.507). Leakage is lower (0.024): a weaker encoder carries less
+   information about x.
+9. *Agreement with the development run* (Linux build environment, same code
+   apart from small reporting changes): every leakage mean agrees within
+   0.0013 nats except distance λ = 1 (0.0905 vs 0.0861, inside its seed std
+   of about 0.005). The CBM numbers are expected to differ slightly, because
+   PyTorch arithmetic is not identical across machines. The base ceiling also
+   differs slightly (0.0897 vs 0.0902) although it involves only XGBoost, so
+   XGBoost is not bit-identical across Windows and Linux here. Cause not yet
+   identified; the difference is inside the seed spread (0.0888–0.0904 in the
+   development run).
+
+**Unexplained, to check later.** With Distance(mi) in x, the independent CBM
+has higher concept AUC (0.876 vs 0.866) but lower task AUC (0.574 vs 0.612).
+Its head is trained on true c and applied to ĉ, so a change in how ĉ is
+distributed could explain this. Not checked.
+
+**Next.** E3 (condition on Source and Year), E4 (temporal shift); test the
+`paper_cbm` hypothesis on the authors' own Figure 2 setting.

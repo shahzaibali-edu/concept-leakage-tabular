@@ -87,6 +87,27 @@ leakage in nats, mean over seeds, all seed standard deviations ≤ 0.005):
 
 Details, caveats and open questions: [`notes/research_log.md`](notes/research_log.md).
 
+## Limitations
+
+- **One sample of one dataset.** 484,216 accidents from a 500k stratified
+  sample of US Accidents (2016–2023), with a binary target (severity ≥ 3),
+  12 concepts, one CBM architecture and 3 seeds. Severity in this dataset
+  describes the impact on traffic (delay), not injuries, and its
+  distribution shifts with reporting source and year.
+- **The estimates depend on the judges.** Each judge's test NLL only
+  upper-bounds the true conditional entropy, so the leakage estimate is a
+  difference of two bounds and can be biased in either direction (with no
+  true leakage it comes out slightly negative on toy problems). The pilot
+  reports three judge settings for this reason. The ceiling I(x; y | c) is
+  also an estimate, and too weak a judge underestimates it.
+- **Some leakage is expected on these data.** The inputs predict severity
+  beyond the concepts, so even an encoder that never sees the target leaks a
+  little through soft probabilities. The question studied is how leakage
+  changes with training, not whether it exists.
+- **Not bit-identical across machines.** Pilot results from a Windows laptop and
+  a Linux machine agree closely (within about 0.001 nats for all but one
+  value, which differs within its seed spread), but not exactly.
+
 ## Repository layout
 
 ```
